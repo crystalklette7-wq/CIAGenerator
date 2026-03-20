@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate CIA Builder</title>
+<style>
+body {
+  font-family: Arial;
+  background: #0d0d0d;
+  color: white;
+  text-align: center;
+}
+input, button {
+  padding: 12px;
+  margin: 8px;
+  width: 85%;
+  border-radius: 10px;
+  border: none;
+}
+button {
+  background: #00ffcc;
+  color: black;
+  font-weight: bold;
+}
+img {
+  margin-top: 10px;
+  max-width: 100px;
+  border-radius: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎮 Ultimate CIA Builder</h1>
+
+<img id="gameIcon" src="" style="display:none;">
+<h2 id="gameTitle"></h2>
+<p id="gameVersion"></p>
+
+<h3>Step 1: Upload your ELF</h3>
+<input type="file" id="elfFile">
+
+<h3>Step 2: Enter App Info</h3>
+<input id="title" placeholder="Game/App Name">
+<input id="author" placeholder="Author">
+<input id="version" placeholder="Version (1.0)">
+<input id="titleid" placeholder="Title ID (000400000FF40A00)">
+
+<h3>Step 3: GitHub Info</h3>
+<input id="user" placeholder="GitHub Username">
+<input id="repo" placeholder="Repository Name">
+<input id="token" placeholder="GitHub Token (optional)">
+
+<button onclick="buildCIA()">🚀 Build & Fetch CIA</button>
+
+<br>
+<button onclick="downloadCIA()" id="downloadBtn" style="display:none;">⬇️ Download CIA</button>
+
+<canvas id="qr"></canvas>
+<p id="status"></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode/1.5.1/qrcode.min.js"></script>
+<script>
+let downloadUrl = "";
+let gameIconURL = "";
+
+// Step 1: Build & Upload to GitHub
+async function buildCIA() {
+  const elf = document.getElementById("elfFile").files[0];
+  const title = document.getElementById("title").value;
+  const author = document.getElementById("author").value;
+  const version = document.getElementById("version").value;
+  const titleid = document.getElementById("titleid").value;
+  const user = document.getElementById("user").value;
+  const repo = document.getElementById("repo").value;
+  const token = document.getElementById("token").value;
+
+  if(!elf || !title || !user || !repo){
+    alert("Fill required fields!");
+    return;
+  }
+
+  document.getElementById("status").innerText = "Uploading ELF and triggering build...";
+
+  // Convert ELF to base64
+  const reader = new FileReader();
+  reader.onload = async function(){
+    const base64ELF = reader.result.split(',')[1];
+
+    // Trigger GitHub Actions workflow dispatch
+    try {
+      await fetch(`https://api.github.com/repos/${user}/${repo}/dispatches`, {
+        method: "POST",
+        headers: {
+          "Accept": "application/vnd.github+json",
+          "Authorization": token ? "token " + token : ""
+        },
+        body: JSON.stringify({
+          event_type: "build_cia",
+          client_payload: { name: title, elf: base64ELF, version, author, titleid }
+        })
+      });
+
+      document.getElementById("status").innerText = "✅ Build triggered! Fetching CIA in a moment...";
+      
+      // Wait a few seconds then fetch latest CIA
+      setTimeout(fetchCIA, 10000);
+    } catch (e) {
+      document.getElementById("status").innerText = "❌ Error triggering build.";
+    }
+  };
+
+  reader.readAsDataURL(elf);
+}
+
+// Step 2: Fetch latest CIA from GitHub
+async function fetchCIA(){
+  const user = document.getElementById("user").value;
+  const repo = document.getElementById("repo").value;
+  const token = document.getElementById("token").value;
+
+  const headers = token ? { "Authorization": "token " + token } : {};
+  document.getElementById("status").innerText = "Fetching latest CIA artifact...";
+
+  try {
+    const runs = await fetch(`https://api.github.com/repos/${user}/${repo}/actions/runs`, { headers }).then(res=>res.json());
+    const latest = runs.workflow_runs[0];
+
+    const artifacts = await fetch(latest.artifacts_url, { headers }).then(res=>res.json());
+    const artifact = artifacts.artifacts[0];
+
+    downloadUrl = artifact.archive_download_url;
+    document.getElementById("downloadBtn").style.display = "block";
+    document.getElementById("status").innerText = "✅ CIA ready!";
+
+    // QR Code
+    QRCode.toCanvas(document.getElementById("qr"), downloadUrl);
+
+    // Display icon & title info (optional)
+    document.getElementById("gameIcon").src = "https://via.placeholder.com/100"; // placeholder
+    document.getElementById("gameIcon").style.display = "block";
+    document.getElementById("gameTitle").innerText = document.getElementById("title").value;
+    document.getElementById("gameVersion").innerText = "Version: " + document.getElementById("version").value;
+
+  } catch(e){
+    document.getElementById("status").innerText = "❌ Failed to fetch CIA.";
+  }
+}
+
+// Step 3: Download CIA
+function downloadCIA(){
+  if(!downloadUrl) return;
+  const a = document.createElement("a");
+  a.href = downloadUrl;
+  a.download = "game.cia.zip";
+  a.click();
+}
+</script>
+
+</body>
+</html>
